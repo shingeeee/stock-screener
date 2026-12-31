@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Screener — 日米株式チャート・ファンダメンタル分析</title>
+  <meta name="description" content="日本株・米国株のチャート（移動平均線・MACD・新高値）とファンダメンタルズ（PER・PBR・配当・成長率）を自動スコア化して銘柄をピックアップする分析ダッシュボード" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Stock Screener</h1>
+        <span class="subtitle">日米株 テクニカル × ファンダメンタルズ分析</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="updated-at" class="meta-text">読み込み中...</span>
+        <button id="btn-refresh" class="btn btn-primary" type="button">再クローリング</button>
+        <a id="btn-csv" class="btn btn-secondary" href="/api/export.csv" download="stock_screener.csv">CSV出力</a>
+        <button id="btn-theme" class="btn btn-ghost" type="button" aria-label="テーマ切替">ダーク</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI summary strip -->
+    <section class="kpi-grid" aria-label="サマリー指標">
+      <article class="kpi-card">
+        <div class="kpi-label">現在の総合1位</div>
+        <div id="kpi-top-name" class="kpi-value">—</div>
+        <div id="kpi-top-sub" class="kpi-sub">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">高評価銘柄（70点以上）</div>
+        <div id="kpi-strong-count" class="kpi-value">—</div>
+        <div id="kpi-strong-sub" class="kpi-sub">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">強気トレンド配列</div>
+        <div id="kpi-trend-count" class="kpi-value">—</div>
+        <div class="kpi-sub">パーフェクトオーダー / GC検出</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">割安・高配当候補</div>
+        <div id="kpi-value-count" class="kpi-value">—</div>
+        <div class="kpi-sub">割安PER / 低PBR / 配当3%以上</div>
+      </article>
+    </section>
+
+    <!-- Controls panel -->
+    <section class="controls-panel" aria-label="フィルタとスコア配分">
+      <div class="controls-row">
+        <div class="segmented" role="group" aria-label="市場フィルタ">
+          <button class="seg-btn active" data-market="ALL" type="button">すべて</button>
+          <button class="seg-btn" data-market="JP" type="button">日本株</button>
+          <button class="seg-btn" data-market="US" type="button">米国株</button>
+          <button class="seg-btn" data-market="ETF" type="button">ETF</button>
+        </div>
+
+        <div class="search-wrap">
+          <input id="search-input" type="search" placeholder="銘柄コード・企業名・セクターで検索..." aria-label="銘柄検索" />
+        </div>
+
+        <div class="weight-control">
+          <div class="weight-header">
+            <span>スコア配分</span>
+            <strong id="weight-readout" class="mono">テクニカル 50% : ファンダ 50%</strong>
+          </div>
+          <div class="weight-slider-row">
+            <input id="weight-slider" type="range" min="0" max="100" step="5" value="50" aria-label="テクニカル比率" />
+            <div class="preset-btns">
+              <button class="preset-btn" data-tech="80" type="button">トレンド</button>
+              <button class="preset-btn active" data-tech="50" type="button">バランス</button>
+              <button class="preset-btn" data-tech="20" type="button">割安・配当</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="signal-filters" id="signal-filters" role="group" aria-label="シグナル絞り込み">
+        <button class="chip active" data-signal="ALL" type="button">全シグナル</button>
+        <button class="chip" data-signal="パーフェクトオーダー" type="button">パーフェクトオーダー</button>
+        <button class="chip" data-signal="ゴールデンクロス" type="button">ゴールデンクロス</button>
+        <button class="chip" data-signal="52週高値" type="button">52週高値圏</button>
+        <button class="chip" data-signal="MACD" type="button">MACD強気</button>
+        <button class="chip" data-signal="割安PER" type="button">割安PER</button>
+        <button class="chip" data-signal="PBR" type="button">低PBR</button>
+        <button class="chip" data-signal="高配当" type="button">高配当</button>
+        <button class="chip" data-signal="成長" type="button">高成長・増益</button>
+      </div>
+    </section>
+
+    <!-- Main master-detail workspace -->
+    <section class="workspace">
+      <div class="table-card">
+        <div class="table-header-bar">
+          <h2>おすすめ銘柄ランキング <span id="filtered-count" class="count-badge">0</span></h2>
+          <span class="hint-text">行をクリックして詳細チャートを表示</span>
+        </div>
+        <div class="table-scroll">
+          <table id="stock-table">
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="rank">#</th>
+                <th>銘柄</th>
+                <th class="num sortable" data-sort="price">株価</th>
+                <th class="num sortable" data-sort="ret_1d">前日比</th>
+                <th class="num sortable active-sort" data-sort="dynamic_score">総合 ▼</th>
+                <th class="num sortable" data-sort="technical_score">テクニカル</th>
+                <th class="num sortable" data-sort="fundamental_score">ファンダ</th>
+                <th class="num sortable" data-sort="per">PER</th>
+                <th class="num sortable" data-sort="pbr">PBR</th>
+                <th class="num sortable" data-sort="dividend_yield">配当%</th>
+                <th>シグナル</th>
+              </tr>
+            </thead>
+            <tbody id="stock-tbody">
+              <tr><td colspan="11" class="empty-cell">データを読み込んでいます...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <aside class="detail-card" id="detail-panel" aria-label="銘柄詳細分析">
+        <div id="detail-content" class="detail-empty">
+          左のランキングから銘柄を選択すると、ローソク足チャート・移動平均線・MACD・ファンダメンタル指標の内訳が表示されます。
+        </div>
+      </aside>
+    </section>
+
+    <footer class="disclaimer">
+      <p>※ 本ツールは Yahoo Finance (<code>yfinance</code>) の公開データに基づく情報整理・スクリーニング支援を目的としており、特定銘柄の売買を推奨・保証するものではありません。投資判断はご自身の責任で行ってください。</p>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

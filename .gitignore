@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+data/cache_info.json
+data/latest_results.json
+data/dashboard_snapshot.html
+data/latest_report.html
