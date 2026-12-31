@@ -124,7 +124,7 @@ def build_html_report(
 <html lang="ja">
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif;color:#111827;background:#f9fafb;padding:20px;margin:0;">
   <div style="max-width:900px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;padding:22px;">
-    <h1 style="font-size:18px;margin:0 0 4px;color:#111827;">Stock Screener 週次ピックアップレポート</h1>
+    <h1 style="font-size:18px;margin:0 0 4px;color:#111827;">Stock Screener 日次ピックアップレポート</h1>
     <p style="font-size:12px;color:#6b7280;margin:0 0 10px;">分析対象: {len(stocks)}銘柄（日本株 {len(jp)} / 米国株 {len(us)} / ETF {len(etf)}）｜更新: {updated_jst}</p>
     {dash_btn}
     {''.join(sections)}
@@ -151,7 +151,7 @@ def send_via_smtp(to_addr: str, subject: str, html_body: str) -> None:
     msg["To"] = to_addr
     msg.attach(
         MIMEText(
-            "Stock Screener 週次ピックアップレポートです。HTMLメール対応クライアントでご覧ください。",
+            "Stock Screener 日次ピックアップレポートです。HTMLメール対応クライアントでご覧ください。",
             "plain",
             "utf-8",
         )
@@ -164,7 +164,7 @@ def send_via_smtp(to_addr: str, subject: str, html_body: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build and optionally draft/send weekly stock report.")
+    parser = argparse.ArgumentParser(description="Build and optionally draft/send daily stock report.")
     parser.add_argument("--to", default=os.environ.get("REPORT_TO", ""), help="Recipient email address")
     parser.add_argument("--top", type=int, default=5, help="Top N stocks per market")
     parser.add_argument("--dashboard-url", default=os.environ.get("DASHBOARD_URL", ""), help="Optional live dashboard URL")
@@ -182,7 +182,7 @@ def main() -> None:
     args.output.write_text(report_html, encoding="utf-8")
 
     date_tag = datetime.now(JST).strftime("%Y-%m-%d")
-    subject = f"[Stock Screener] 週次ピックアップレポート ({date_tag})"
+    subject = f"[Stock Screener] 日次ピックアップレポート ({date_tag})"
 
     if args.draft or args.send or args.smtp:
         if not args.to:
